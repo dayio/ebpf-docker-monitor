@@ -28,6 +28,12 @@ const cgroupDir = "/sys/fs/cgroup/system.slice"
 
 func Discover() (map[uint64]*Container, error) {
 
+	containerNames, err := fetchContainerNames()
+
+	if err != nil {
+		return nil, err
+	}
+
 	entries, err := os.ReadDir(cgroupDir)
 
 	if err != nil {
@@ -52,7 +58,7 @@ func Discover() (map[uint64]*Container, error) {
 
 		containers[inode] = &Container{
 			ID:       containerID,
-			Name:     "Test container",
+			Name:     containerNames[containerID],
 			CgroupID: inode,
 		}
 	}
