@@ -32,7 +32,3 @@ go.work.sum
 
 # Generated files
 bin/
-internal/probe/*_bpfel.go
-internal/probe/*_bpfel.o
-internal/probe/*_bpfeb.go
-internal/probe/*_bpfeb.o
