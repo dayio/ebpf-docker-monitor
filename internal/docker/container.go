@@ -2,6 +2,7 @@ package docker
 
 import (
 	"fmt"
+	"log"
 	"os"
 	"strings"
 	"syscall"
@@ -22,6 +23,10 @@ type Container struct {
 	Name     string
 	Metrics  Metrics
 	Traces   []Trace
+}
+
+func (c *Container) PrintNetworkStats() {
+	log.Printf("[%s] RX: %d B | TX: %d B", c.Name, c.Metrics.RxCount, c.Metrics.TxCount)
 }
 
 const cgroupDir = "/sys/fs/cgroup/system.slice"
