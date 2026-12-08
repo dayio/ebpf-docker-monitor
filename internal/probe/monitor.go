@@ -12,6 +12,7 @@ import (
 	"github.com/cilium/ebpf/link"
 	"github.com/cilium/ebpf/ringbuf"
 	"github.com/cilium/ebpf/rlimit"
+	"golang.org/x/sys/unix"
 )
 
 type Monitor struct {
@@ -66,7 +67,7 @@ func (m *Monitor) ReadNetworkStats(containers map[uint64]*docker.Container) erro
 	return nil
 }
 
-func (m *Monitor) ReadFileEvents(containers map[uint64]*docker.Container) error {
+func (m *Monitor) ReadFileEvents(containers map[uint64]*docker.Container, verbose bool) error {
 
 	var fileEvents = BpfFileEvent{}
 
@@ -86,12 +87,15 @@ func (m *Monitor) ReadFileEvents(containers map[uint64]*docker.Container) error 
 			continue
 		}
 
-		// comm := unix.ByteSliceToString(fileEvents.Command[:])
-		// filename := unix.ByteSliceToString(fileEvents.Filename[:])
+		comm := unix.ByteSliceToString(fileEvents.Command[:])
+		filename := unix.ByteSliceToString(fileEvents.Filename[:])
 
 		if container, ok := containers[fileEvents.CgroupId]; ok {
 			container.IncrementFileCount()
-			// log.Printf("[%s] (%s:%d) opened %s", container.Name, comm, fileEvents.Pid, filename)
+
+			if verbose {
+				log.Printf("[%s] (%s:%d) opened %s", container.Name, comm, fileEvents.Pid, filename)
+			}
 		}
 	}
 }

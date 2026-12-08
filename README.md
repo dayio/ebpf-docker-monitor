@@ -32,7 +32,8 @@ bpftool btf dump file /sys/kernel/btf/vmlinux format c > bpf/headers/vmlinux.h
 Use the `Makefile` to compile the eBPF bytecode (`bpf2go`), build the Go binary, and start the monitor:
 
 ```bash
-make run
+make run # without console output
+make run-verbose # with console output
 ```
 
 Raw Prometheus metrics are now exposed at `http://localhost:9090/metrics` but you can pull the commit `ed1ce597` before the web server to have console output.

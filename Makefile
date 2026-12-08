@@ -9,5 +9,8 @@ build: generate
 run: build
 	sudo ./bin/ebpf-docker-monitor
 
+run-verbose: build
+	sudo ./bin/ebpf-docker-monitor -verbose
+
 clean:
 	rm -rf bin/ internal/probe/bpf_bpf*

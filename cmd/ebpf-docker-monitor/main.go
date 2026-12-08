@@ -5,6 +5,7 @@ import (
 	"ebpf-docker-monitor/internal/docker"
 	"ebpf-docker-monitor/internal/metrics"
 	"ebpf-docker-monitor/internal/probe"
+	"flag"
 	"log"
 	"os"
 	"os/signal"
@@ -14,6 +15,9 @@ import (
 )
 
 func main() {
+	verbose := flag.Bool("verbose", false, "Enable verbose console output for network stats and file open events")
+	flag.Parse()
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -34,7 +38,7 @@ func main() {
 
 	var mu sync.RWMutex
 
-	go monitor.ReadFileEvents(containers)
+	go monitor.ReadFileEvents(containers, *verbose)
 	srv := metrics.StartServer(":9090", containers)
 
 	statsTicker := time.NewTicker(time.Second)
@@ -43,7 +47,7 @@ func main() {
 	discoveryTicker := time.NewTicker(5 * time.Second)
 	defer discoveryTicker.Stop()
 
-	log.Println("eBPF Docker monitor started on :9090")
+	log.Printf("eBPF Docker monitor started on :9090 (verbose=%v)", *verbose)
 
 	for {
 		select {
@@ -54,6 +58,11 @@ func main() {
 			mu.RLock()
 			if err := monitor.ReadNetworkStats(containers); err != nil {
 				log.Printf("error reading network stats: %v", err)
+			}
+			if *verbose {
+				for _, c := range containers {
+					c.PrintNetworkStats()
+				}
 			}
 			mu.RUnlock()
 
