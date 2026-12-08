@@ -5,27 +5,50 @@ import (
 	"log"
 	"os"
 	"strings"
+	"sync"
 	"syscall"
 )
 
 type Metrics struct {
-	TxCount uint64
-	RxCount uint64
-}
-
-type Trace struct {
-	Data string
+	TxCount       uint64
+	RxCount       uint64
+	FileOpenCount uint64
 }
 
 type Container struct {
+	mu       sync.RWMutex
 	ID       string
 	CgroupID uint64
 	Name     string
 	Metrics  Metrics
-	Traces   []Trace
+}
+
+func (c *Container) SetNetworkMetrics(rx uint64, tx uint64) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.Metrics.RxCount = rx
+	c.Metrics.TxCount = tx
+}
+
+func (c *Container) IncrementFileCount() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.Metrics.FileOpenCount++
+}
+
+func (c *Container) GetMetrics() Metrics {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
+	return c.Metrics
 }
 
 func (c *Container) PrintNetworkStats() {
+	c.mu.RLock()
+	defer c.mu.RUnlock()
+
 	log.Printf("[%s] RX: %d B | TX: %d B", c.Name, c.Metrics.RxCount, c.Metrics.TxCount)
 }
 

@@ -12,7 +12,6 @@ import (
 	"github.com/cilium/ebpf/link"
 	"github.com/cilium/ebpf/ringbuf"
 	"github.com/cilium/ebpf/rlimit"
-	"golang.org/x/sys/unix"
 )
 
 type Monitor struct {
@@ -61,10 +60,7 @@ func (m *Monitor) ReadNetworkStats(containers map[uint64]*docker.Container) erro
 			return fmt.Errorf("lookup network stats for %d: %w", cgroupID, err)
 		}
 
-		containers[cgroupID].Metrics = docker.Metrics{
-			RxCount: networkStats.RxBytes,
-			TxCount: networkStats.TxBytes,
-		}
+		containers[cgroupID].SetNetworkMetrics(networkStats.RxBytes, networkStats.TxBytes)
 	}
 
 	return nil
@@ -90,11 +86,12 @@ func (m *Monitor) ReadFileEvents(containers map[uint64]*docker.Container) error 
 			continue
 		}
 
-		comm := unix.ByteSliceToString(fileEvents.Command[:])
-		filename := unix.ByteSliceToString(fileEvents.Filename[:])
+		// comm := unix.ByteSliceToString(fileEvents.Command[:])
+		// filename := unix.ByteSliceToString(fileEvents.Filename[:])
 
-		if c, ok := containers[fileEvents.CgroupId]; ok {
-			log.Printf("[%s] (%s:%d) opened %s", c.Name, comm, fileEvents.Pid, filename)
+		if container, ok := containers[fileEvents.CgroupId]; ok {
+			container.IncrementFileCount()
+			// log.Printf("[%s] (%s:%d) opened %s", container.Name, comm, fileEvents.Pid, filename)
 		}
 	}
 }
