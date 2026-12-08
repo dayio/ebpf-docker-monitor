@@ -3,7 +3,6 @@ package main
 import (
 	"ebpf-docker-monitor/internal/docker"
 	"ebpf-docker-monitor/internal/probe"
-	"fmt"
 	"log"
 	"os"
 	"os/signal"
@@ -44,11 +43,11 @@ func main() {
 	stopper := make(chan os.Signal, 1)
 	signal.Notify(stopper, os.Interrupt, syscall.SIGTERM)
 
+	go monitor.ReadFileEvents(containers)
+
 	for {
 		select {
 		case <-ticker.C:
-
-			fmt.Print("\033[H\033[2J") // Clear the shell
 
 			if err := monitor.ReadNetworkStats(containers); err != nil {
 				log.Printf("error reading network stats: %v", err)

@@ -13,6 +13,15 @@ import (
 	"github.com/cilium/ebpf"
 )
 
+type BpfFileEvent struct {
+	_        structs.HostLayout
+	CgroupId uint64
+	Pid      uint32
+	Command  [16]uint8
+	Filename [256]uint8
+	_        [4]byte
+}
+
 type BpfNetworkStats struct {
 	_       structs.HostLayout
 	RxBytes uint64
@@ -24,9 +33,12 @@ type BpfNetworkStats struct {
 // Used for safe lookups in a Collection or CollectionSpec.
 const (
 	BpfMapContainerNetworkStats = "container_network_stats"
+	BpfMapFileEvents            = "file_events"
 	BpfMapTrackedCgroups        = "tracked_cgroups"
 	BpfProgHandleEgress         = "handle_egress"
 	BpfProgHandleIngress        = "handle_ingress"
+	BpfProgHandleOpenat         = "handle_openat"
+	BpfVarUnusedFileEvent       = "unused_file_event"
 )
 
 // LoadBpf returns the embedded CollectionSpec for Bpf.
@@ -73,6 +85,7 @@ type BpfSpecs struct {
 type BpfProgramSpecs struct {
 	HandleEgress  *ebpf.ProgramSpec `ebpf:"handle_egress"`
 	HandleIngress *ebpf.ProgramSpec `ebpf:"handle_ingress"`
+	HandleOpenat  *ebpf.ProgramSpec `ebpf:"handle_openat"`
 }
 
 // BpfMapSpecs contains maps before they are loaded into the kernel.
@@ -80,6 +93,7 @@ type BpfProgramSpecs struct {
 // It can be passed ebpf.CollectionSpec.Assign.
 type BpfMapSpecs struct {
 	ContainerNetworkStats *ebpf.MapSpec `ebpf:"container_network_stats"`
+	FileEvents            *ebpf.MapSpec `ebpf:"file_events"`
 	TrackedCgroups        *ebpf.MapSpec `ebpf:"tracked_cgroups"`
 }
 
@@ -87,6 +101,7 @@ type BpfMapSpecs struct {
 //
 // It can be passed ebpf.CollectionSpec.Assign.
 type BpfVariableSpecs struct {
+	UnusedFileEvent *ebpf.VariableSpec `ebpf:"unused_file_event"`
 }
 
 // BpfObjects contains all objects after they have been loaded into the kernel.
@@ -110,12 +125,14 @@ func (o *BpfObjects) Close() error {
 // It can be passed to LoadBpfObjects or ebpf.CollectionSpec.LoadAndAssign.
 type BpfMaps struct {
 	ContainerNetworkStats *ebpf.Map `ebpf:"container_network_stats"`
+	FileEvents            *ebpf.Map `ebpf:"file_events"`
 	TrackedCgroups        *ebpf.Map `ebpf:"tracked_cgroups"`
 }
 
 func (m *BpfMaps) Close() error {
 	return _BpfClose(
 		m.ContainerNetworkStats,
+		m.FileEvents,
 		m.TrackedCgroups,
 	)
 }
@@ -124,6 +141,7 @@ func (m *BpfMaps) Close() error {
 //
 // It can be passed to LoadBpfObjects or ebpf.CollectionSpec.LoadAndAssign.
 type BpfVariables struct {
+	UnusedFileEvent *ebpf.Variable `ebpf:"unused_file_event"`
 }
 
 // BpfPrograms contains all programs after they have been loaded into the kernel.
@@ -132,12 +150,14 @@ type BpfVariables struct {
 type BpfPrograms struct {
 	HandleEgress  *ebpf.Program `ebpf:"handle_egress"`
 	HandleIngress *ebpf.Program `ebpf:"handle_ingress"`
+	HandleOpenat  *ebpf.Program `ebpf:"handle_openat"`
 }
 
 func (p *BpfPrograms) Close() error {
 	return _BpfClose(
 		p.HandleEgress,
 		p.HandleIngress,
+		p.HandleOpenat,
 	)
 }
 

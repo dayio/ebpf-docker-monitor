@@ -1,23 +1,32 @@
 package probe
 
 import (
+	"bytes"
 	"ebpf-docker-monitor/internal/docker"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"log"
 
 	"github.com/cilium/ebpf"
 	"github.com/cilium/ebpf/link"
+	"github.com/cilium/ebpf/ringbuf"
 	"github.com/cilium/ebpf/rlimit"
+	"golang.org/x/sys/unix"
 )
 
 type Monitor struct {
-	objs    BpfObjects
-	ingress link.Link
-	egress  link.Link
+	objs       BpfObjects
+	ingress    link.Link
+	egress     link.Link
+	tracepoint link.Link
+	reader     *ringbuf.Reader
 }
 
 func (m *Monitor) Close() error {
 	return errors.Join(
+		m.reader.Close(),
+		m.tracepoint.Close(),
 		m.ingress.Close(),
 		m.egress.Close(),
 		m.objs.Close(),
@@ -25,7 +34,7 @@ func (m *Monitor) Close() error {
 }
 
 func (m *Monitor) SyncContainers(containers map[uint64]*docker.Container) error {
-	for cgroupID, _ := range containers {
+	for cgroupID := range containers {
 		if err := m.objs.TrackedCgroups.Put(cgroupID, uint8(1)); err != nil {
 			return fmt.Errorf("track cgroup %d: %w", cgroupID, err)
 		}
@@ -39,9 +48,9 @@ func (m *Monitor) SyncContainers(containers map[uint64]*docker.Container) error 
 }
 
 func (m *Monitor) ReadNetworkStats(containers map[uint64]*docker.Container) error {
-	for cgroupID, _ := range containers {
+	for cgroupID := range containers {
 
-		var networkStats BpfNetworkStats = BpfNetworkStats{}
+		var networkStats = BpfNetworkStats{}
 
 		err := m.objs.ContainerNetworkStats.Lookup(cgroupID, &networkStats)
 
@@ -59,6 +68,35 @@ func (m *Monitor) ReadNetworkStats(containers map[uint64]*docker.Container) erro
 	}
 
 	return nil
+}
+
+func (m *Monitor) ReadFileEvents(containers map[uint64]*docker.Container) error {
+
+	var fileEvents = BpfFileEvent{}
+
+	for {
+		record, err := m.reader.Read()
+
+		if err != nil {
+			if errors.Is(err, ringbuf.ErrClosed) {
+				return nil // Normal shutdown during monitor.Close()
+			}
+			log.Printf("reading from ringbuf: %w", err)
+			continue
+		}
+
+		if err := binary.Read(bytes.NewReader(record.RawSample), binary.LittleEndian, &fileEvents); err != nil {
+			log.Printf("parsing event: %w", err)
+			continue
+		}
+
+		comm := unix.ByteSliceToString(fileEvents.Command[:])
+		filename := unix.ByteSliceToString(fileEvents.Filename[:])
+
+		if c, ok := containers[fileEvents.CgroupId]; ok {
+			log.Printf("[%s] (%s:%d) opened %s", c.Name, comm, fileEvents.Pid, filename)
+		}
+	}
 }
 
 func NewMonitor(cgroupPath string) (*Monitor, error) {
@@ -79,7 +117,6 @@ func NewMonitor(cgroupPath string) (*Monitor, error) {
 	if err := spec.LoadAndAssign(&objs, nil); err != nil {
 
 		ve, _ := errors.AsType[*ebpf.VerifierError](err)
-
 		fmt.Printf("%-10v\n", ve)
 
 		return nil, fmt.Errorf("failed to load and assign BPF objects: %v", err)
@@ -105,9 +142,23 @@ func NewMonitor(cgroupPath string) (*Monitor, error) {
 		return nil, fmt.Errorf("failed to attach egress cgroup: %v", err)
 	}
 
+	tracepoint, err := link.Tracepoint("syscalls", "sys_enter_openat", objs.HandleOpenat, nil)
+
+	if err != nil {
+		return nil, fmt.Errorf("failed to attach tracepoint syscalls: %v", err)
+	}
+
+	reader, err := ringbuf.NewReader(objs.FileEvents)
+
+	if err != nil {
+		return nil, fmt.Errorf("ringbuf reader creation error: %v", err)
+	}
+
 	return &Monitor{
-		objs:    objs,
-		ingress: ingress,
-		egress:  egress,
+		objs:       objs,
+		ingress:    ingress,
+		egress:     egress,
+		tracepoint: tracepoint,
+		reader:     reader,
 	}, nil
 }
